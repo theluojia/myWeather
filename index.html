@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f7f5ef">
+  <meta name="description" content="查看各地每日日出、日落和白天时长。选择城市或使用当前位置，查看当地的日照趋势。">
+  <title>武汉日出日落 · 日照日历</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" href="icons/app-192.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch.png">
+  <link rel="stylesheet" href="style.css">
+  <script src="cities.js" defer></script>
+  <script src="solar.js" defer></script>
+  <script src="locations.js" defer></script>
+  <script src="climate.js" defer></script>
+  <script src="weather.js" defer></script>
+  <script src="app.js" defer></script>
+  <script src="install.js" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-bar wrap">
+      <a class="brand" href="#today"><span class="brand-mark" aria-hidden="true">☀</span> 日照日历</a>
+      <nav aria-label="页面导航">
+        <a href="#today">今日</a>
+        <a href="#trends">趋势</a>
+        <a href="#daily" id="daily-link">明细</a>
+      </nav>
+      <span class="timezone"><span id="zone-name">北京时间</span> <span id="zone-offset">UTC+8</span></span>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <noscript><p class="notice">请启用 JavaScript，以计算日照时间并查看趋势。</p></noscript>
+
+    <section id="today" aria-labelledby="page-title">
+      <div class="hero wuhan" id="hero">
+        <div class="hero-copy">
+          <p class="location"><span class="pin" aria-hidden="true"></span><span id="hero-region">中国 · 湖北</span></p>
+          <h1 id="page-title">武汉日出日落</h1>
+          <time id="today-date">—</time>
+        </div>
+        <div class="hero-actions" aria-label="选择地点">
+          <button type="button" id="choose-city" aria-haspopup="dialog">切换城市</button>
+          <button type="button" id="locate">使用当前位置</button>
+          <button type="button" id="install-app" hidden>安装应用</button>
+        </div>
+      </div>
+      <div id="location-feedback" class="location-feedback" hidden>
+        <p id="location-status" role="status"></p>
+        <button type="button" id="location-help" aria-haspopup="dialog" hidden>查看定位设置</button>
+      </div>
+
+      <dl class="metrics">
+        <div class="metric rise">
+          <dt><span class="metric-icon" aria-hidden="true"><i></i><b>↑</b></span> 今日日出</dt>
+          <dd id="today-rise" class="metric-value">—</dd>
+          <dd id="rise-change" class="metric-change"></dd>
+        </div>
+        <div class="metric set">
+          <dt><span class="metric-icon" aria-hidden="true"><i></i><b>↓</b></span> 今日日落</dt>
+          <dd id="today-set" class="metric-value">—</dd>
+          <dd id="set-change" class="metric-change"></dd>
+        </div>
+        <div class="metric daylight">
+          <dt><span class="metric-icon" aria-hidden="true"><i></i></span> 今日白天时长</dt>
+          <dd id="today-length" class="metric-value">—</dd>
+          <dd id="length-change" class="metric-change"></dd>
+        </div>
+      </dl>
+    </section>
+
+    <section class="panel weather" id="weather" aria-labelledby="weather-title">
+      <div class="weather-heading">
+        <div class="weather-title-row"><h2 id="weather-title">今日天气</h2><span id="weather-condition" hidden></span></div>
+        <a class="weather-source" href="https://open-meteo.com/">Open-Meteo</a>
+      </div>
+      <dl class="weather-reading" id="weather-reading" hidden>
+        <div>
+          <dt>当前气温</dt>
+          <dd id="weather-current">—</dd>
+        </div>
+        <div>
+          <dt>今日最高</dt>
+          <dd id="weather-high">—</dd>
+          <dd class="weather-deviation" hidden><a id="weather-high-diff"></a></dd>
+        </div>
+        <div>
+          <dt>今日最低</dt>
+          <dd id="weather-low">—</dd>
+          <dd class="weather-deviation" hidden><a id="weather-low-diff"></a></dd>
+        </div>
+      </dl>
+      <div class="weather-feedback" id="weather-feedback">
+        <p id="weather-status" role="status">正在获取天气…</p>
+        <button type="button" id="weather-retry" hidden>重试天气</button>
+      </div>
+    </section>
+
+    <section class="panel trends" id="trends" aria-labelledby="trends-title">
+      <div class="section-header">
+        <div>
+          <h2 id="trends-title">日照趋势</h2>
+          <p class="range" id="range" aria-live="polite"></p>
+        </div>
+        <div class="range-controls" aria-label="浏览日期范围">
+          <button type="button" id="back">前移一月</button>
+          <button type="button" id="reset">回到今天</button>
+          <button type="button" id="forward">后移一月</button>
+        </div>
+      </div>
+
+      <div class="chart-toolbar">
+        <div class="switch" role="group" aria-label="趋势图类型">
+          <button type="button" id="duration-mode" aria-pressed="false">白天时长</button>
+          <button type="button" id="clock-mode" aria-pressed="true">日出与日落</button>
+        </div>
+        <span class="chart-hint" id="chart-hint">悬停、轻触，或用方向键选日期</span>
+      </div>
+      <div id="clock-legend" class="chart-legend">
+        <span><i class="rise-key"></i> 日出</span>
+        <span><i class="set-key"></i> 日落</span>
+        <span><i class="day-key"></i> 白天</span>
+      </div>
+      <div class="chart-wrap">
+        <canvas id="chart" class="clock" tabindex="0" role="img" aria-label="日出与日落时刻趋势图"
+          aria-describedby="chart-hint selection">
+          可以在每日明细中读取图表数据。
+        </canvas>
+      </div>
+      <dl class="selection" id="selection">
+        <div class="selected-date">
+          <dt class="sr-only">所选日期</dt>
+          <dd><time id="selected-date"></time> <span id="selected-today" hidden>今天</span></dd>
+        </div>
+        <div><dt>日出</dt><dd id="selected-rise">—</dd></div>
+        <div><dt>日落</dt><dd id="selected-set">—</dd></div>
+        <div><dt>白天时长</dt><dd id="selected-length">—</dd></div>
+      </dl>
+      <p class="sr-only" id="chart-status" role="status"></p>
+    </section>
+
+    <details class="panel daily" id="daily">
+      <summary>
+        <span>每日明细</span>
+        <span id="day-count"></span>
+      </summary>
+      <div class="table-scroll" tabindex="0" role="region" aria-label="当前范围的每日明细">
+        <table aria-labelledby="range">
+          <thead><tr><th scope="col">日期</th><th scope="col">日出</th><th scope="col">日落</th><th scope="col">白天时长</th></tr></thead>
+          <tbody id="daily-rows"></tbody>
+        </table>
+      </div>
+    </details>
+  </main>
+
+  <dialog id="city-dialog" aria-labelledby="city-title">
+    <form id="city-form">
+      <div class="city-heading">
+        <h2 id="city-title">切换城市</h2>
+        <button type="button" id="close-city" aria-label="关闭">×</button>
+      </div>
+      <label for="city-search">搜索城市</label>
+      <input id="city-search" type="search" placeholder="例如 武汉、上海、Tokyo" autocomplete="off" autofocus>
+      <label for="city-list" class="sr-only">城市列表</label>
+      <select id="city-list" size="7" aria-describedby="city-results"></select>
+      <p id="city-results" role="status"></p>
+      <button id="apply-city" type="submit">使用此城市</button>
+    </form>
+  </dialog>
+
+  <dialog id="location-dialog" aria-labelledby="location-help-title" aria-describedby="location-help-summary">
+    <div class="city-heading">
+      <h2 id="location-help-title">如何开启定位</h2>
+      <button type="button" id="close-location-help" aria-label="关闭定位说明">×</button>
+    </div>
+    <p id="location-help-summary"></p>
+    <div id="location-site-steps">
+      <ul>
+        <li>在 <strong>Chrome 或 Edge</strong> 中，点地址栏左侧的<strong>网站信息 → 网站设置 → 位置</strong>。</li>
+        <li>在 <strong>iPhone 或 iPad 的 Safari</strong> 中，点地址栏的<strong>页面菜单 → 网站设置 → 位置</strong>。</li>
+        <li>在 <strong>Mac 的 Safari</strong> 中，打开<strong>Safari → 设置 → 网站 → 位置</strong>。</li>
+        <li>在 <strong>Firefox</strong> 中，点地址栏左侧的<strong>权限</strong>图标，清除「位置」旁的阻止记录。</li>
+      </ul>
+      <p>将位置权限改为<strong>允许</strong>或<strong>询问</strong>，然后点<strong>重试定位</strong>。</p>
+    </div>
+    <p id="location-device-help">如果网站已允许，检查设备设置里的<strong>定位服务</strong>，并允许浏览器使用位置。</p>
+    <div class="location-help-actions">
+      <button type="button" id="location-choose-city">切换城市</button>
+      <button type="button" id="location-retry">重试定位</button>
+    </div>
+  </dialog>
+
+  <dialog id="install-dialog" aria-labelledby="install-title">
+    <div class="city-heading">
+      <h2 id="install-title">添加到桌面</h2>
+      <button type="button" id="close-install" aria-label="关闭安装说明">×</button>
+    </div>
+    <ul>
+      <li><strong>iPhone、iPad</strong> 在 Safari 点「分享」→「添加到主屏幕」。如有「作为网页 App 打开」，保持开启。</li>
+      <li><strong>Android</strong> 在 Chrome 菜单选择「添加到主屏幕」→「安装」。</li>
+      <li><strong>电脑</strong> 在 Chrome 或 Edge 点地址栏的安装图标，或从浏览器菜单安装。Mac 上的 Safari 可用「文件」→「添加到程序坞」。</li>
+    </ul>
+  </dialog>
+
+  <footer class="wrap site-footer">
+    <p>日出、日落和白天时长为天文估算值。 <a href="https://gml.noaa.gov/grad/solcalc/calcdetails.html">计算方法</a></p>
+  </footer>
+</body>
+</html>
