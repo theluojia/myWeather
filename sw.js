@@ -2,7 +2,7 @@
 
 const scope = new URL(self.registration.scope);
 const cachePrefix = "myweather:" + scope.pathname + ":";
-const cacheName = cachePrefix + "v1";
+const cacheName = cachePrefix + "v2";
 const assetURLs = new Set([
   "./", "./index.html", "./style.css", "./cities.js", "./solar.js", "./locations.js",
   "./climate.js", "./weather.js", "./app.js", "./install.js", "./manifest.webmanifest",
