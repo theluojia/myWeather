@@ -12,6 +12,11 @@ const Weather = (() => {
     80: "小阵雨", 81: "中阵雨", 82: "强阵雨", 85: "小阵雪", 86: "强阵雪",
     95: "雷阵雨", 96: "雷雨伴冰雹", 99: "强雷雨伴冰雹",
   };
+  const DAY_SLOTS = [
+    { key: "yesterday", label: "昨日", offset: -1 },
+    { key: "today", label: "今日", offset: 0 },
+    { key: "tomorrow", label: "明日", offset: 1 },
+  ];
   const numberFormat = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 1 });
   const temperature = (value) => numberFormat.format(value) + " °C";
   const node = (id) => document.getElementById("weather-" + id);
@@ -31,11 +36,12 @@ const Weather = (() => {
       timezone: place.zone,
       current: "temperature_2m",
       daily: "weather_code,temperature_2m_max,temperature_2m_min",
-      forecast_days: "1",
+      past_days: "1",
+      forecast_days: "2",
     });
     const dayKey = date.toISOString().slice(0, 10);
-    return { key: params.toString() + "&day=" + dayKey, dayKey,
-      month: date.getUTCMonth(), climate: city ? CLIMATE_NORMALS[city.id] : null, url: ENDPOINT + "?" + params };
+    return { key: params.toString() + "&day=" + dayKey, day,
+      climate: city ? CLIMATE_NORMALS[city.id] : null, url: ENDPOINT + "?" + params };
   }
 
   function feedback(message, canRetry = false) {
@@ -44,18 +50,29 @@ const Weather = (() => {
     node("retry").hidden = !canRetry;
   }
 
-  function readForecast(data, dayKey) {
+  function readForecast(data, day) {
     const daily = data.daily;
-    const index = daily?.time?.indexOf(dayKey) ?? -1;
-    const current = data.current?.temperature_2m;
-    const high = daily?.temperature_2m_max?.[index];
-    const low = daily?.temperature_2m_min?.[index];
-    if (![current, high, low].every(Number.isFinite) || high < low) throw new Error("Weather data unavailable");
-    return { current, high, low, condition: LABELS[daily.weather_code?.[index]] ?? "" };
+    const days = DAY_SLOTS.map((slot) => {
+      const date = new Date(day + slot.offset * Solar.DAY);
+      const key = date.toISOString().slice(0, 10);
+      const index = daily?.time?.indexOf(key) ?? -1;
+      const high = daily?.temperature_2m_max?.[index];
+      const low = daily?.temperature_2m_min?.[index];
+      const range = Number.isFinite(high) && Number.isFinite(low) && high >= low ? { high, low } : null;
+      return { ...slot, month: date.getUTCMonth(), range, condition: LABELS[daily?.weather_code?.[index]] ?? "" };
+    });
+    if (!days.some(({ range }) => range)) throw new Error("Weather data unavailable");
+    return { current: data.current?.temperature_2m, days };
   }
 
-  function comparisonValue(element, actual, normal, climate, metric) {
-    const comparable = Number.isFinite(normal);
+  function monthlyNormal(climate, month) {
+    const high = climate?.high[month];
+    const low = climate?.low[month];
+    return Number.isFinite(high) && Number.isFinite(low) && high >= low ? { high, low } : null;
+  }
+
+  function comparisonValue(element, actual, normal, climate, day, metric) {
+    const comparable = Number.isFinite(actual) && Number.isFinite(normal);
     element.parentElement.hidden = !comparable;
     if (!comparable) return;
 
@@ -67,18 +84,79 @@ const Weather = (() => {
     element.textContent = label;
     element.href = CLIMATE_SOURCES[climate.source];
     element.title = baseline;
-    element.setAttribute("aria-label", "今日" + metric + "温" + label + "，" + baseline + "，查看数据来源");
+    element.setAttribute("aria-label", day + metric + "温" + label + "，" + baseline + "，查看数据来源");
   }
 
-  function renderForecast(forecast, climate, month) {
-    node("condition").textContent = forecast.condition;
-    node("condition").hidden = !forecast.condition;
-    node("current").textContent = temperature(forecast.current);
-    node("high").textContent = temperature(forecast.high);
-    node("low").textContent = temperature(forecast.low);
-    comparisonValue(node("high-diff"), forecast.high, climate?.high[month], climate, "最高");
-    comparisonValue(node("low-diff"), forecast.low, climate?.low[month], climate, "最低");
+  function renderDay(day, climate) {
+    const { key, label, condition, range, normal } = day;
+    const primary = key === "today";
+    const prefix = primary ? "" : key + "-";
+    if (!primary) node(key).hidden = !range;
+    node(prefix + "condition").textContent = condition;
+    node(prefix + "condition").hidden = !range || !condition;
+    node(prefix + "high").textContent = range ? temperature(range.high) : "—";
+    node(prefix + "low").textContent = range ? temperature(range.low) : "—";
+    comparisonValue(node(prefix + "high-diff"), range?.high, normal?.high, climate, label, "最高");
+    comparisonValue(node(prefix + "low-diff"), range?.low, normal?.low, climate, label, "最低");
+  }
+
+  function chartElement(className, label) {
+    const element = document.createElement(label === undefined ? "div" : "span");
+    element.className = className;
+    if (label !== undefined) element.textContent = label;
+    return element;
+  }
+
+  function renderChart(days) {
+    const comparable = days.filter(({ range, normal }) => range && normal);
+    node("chart").hidden = !comparable.length;
+    if (!comparable.length) return;
+
+    const low = Math.min(...comparable.flatMap(({ range, normal }) => [range.low, normal.low]));
+    const high = Math.max(...comparable.flatMap(({ range, normal }) => [range.high, normal.high]));
+    const roughStep = (high - low + 2) / 4;
+    const step = [1, 2, 5, 10, 20, 50].find((interval) => interval >= roughStep) ?? Math.ceil(roughStep);
+    const left = Math.floor((low - 1) / step) * step;
+    const right = Math.ceil((high + 1) / step) * step;
+    const position = (value) => (value - left) / (right - left) * 100;
+    const rows = [];
+    const summaries = [];
+
+    for (const { key, label, range, normal } of comparable) {
+      const row = chartElement("weather-range-row" + (key === "today" ? " is-today" : ""));
+      const track = chartElement("weather-range-track");
+      for (const [name, values] of [["actual", range], ["normal", normal]]) {
+        const band = chartElement("weather-band " + name);
+        band.style.setProperty("--start", position(values.low) + "%");
+        band.style.setProperty("--length", (position(values.high) - position(values.low)) + "%");
+        track.append(band);
+      }
+      row.append(chartElement("", label), track);
+      rows.push(row);
+      summaries.push(label + "气温 " + temperature(range.low) + " 至 " + temperature(range.high)
+        + "，常年同月 " + temperature(normal.low) + " 至 " + temperature(normal.high));
+    }
+
+    const ticks = chartElement("weather-range-ticks");
+    for (let value = left; value <= right; value += step) {
+      const tick = chartElement("", value + "°");
+      tick.style.left = position(value) + "%";
+      ticks.append(tick);
+    }
+    const axis = chartElement("weather-range-axis");
+    axis.append(chartElement("", ""), ticks);
+    node("chart-rows").replaceChildren(...rows, axis);
+    node("chart-summary").textContent = summaries.join("。");
+  }
+
+  function renderForecast(forecast, climate) {
+    const days = forecast.days.map((day) => ({ ...day, normal: monthlyNormal(climate, day.month) }));
+    const [yesterday, , tomorrow] = days;
+    node("current").textContent = Number.isFinite(forecast.current) ? temperature(forecast.current) : "—";
+    for (const day of days) renderDay(day, climate);
     node("reading").hidden = false;
+    node("neighbors").hidden = !yesterday.range && !tomorrow.range;
+    renderChart(days);
   }
 
   async function show(place, day, force = false) {
@@ -89,7 +167,7 @@ const Weather = (() => {
     active?.controller.abort();
     active = null;
 
-    if (cached) renderForecast(cached.data, query.climate, query.month);
+    if (cached) renderForecast(cached.data, query.climate);
     if (!force && cached && now - cached.time < CACHE_AGE) {
       feedback("");
       return;
@@ -97,6 +175,8 @@ const Weather = (() => {
     if (!cached) {
       node("condition").hidden = true;
       node("reading").hidden = true;
+      node("neighbors").hidden = true;
+      node("chart").hidden = true;
     }
     if (!force && lastFailure?.key === query.key && now - lastFailure.time < FAILURE_RETRY) {
       feedback(cached ? "天气更新暂不可用，显示上次数据。" : "天气暂不可用。", true);
@@ -110,12 +190,12 @@ const Weather = (() => {
     try {
       const response = await fetch(query.url, { signal: request.controller.signal, credentials: "omit" });
       if (!response.ok) throw new Error("Weather service unavailable");
-      const forecast = readForecast(await response.json(), query.dayKey);
+      const forecast = readForecast(await response.json(), query.day);
       if (active !== request) return;
       lastFailure = null;
       cache.set(query.key, { data: forecast, time: Date.now() });
       if (cache.size > 12) cache.delete(cache.keys().next().value);
-      renderForecast(forecast, query.climate, query.month);
+      renderForecast(forecast, query.climate);
       feedback("");
     } catch {
       if (active !== request) return;

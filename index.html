@@ -92,6 +92,36 @@
           <dd class="weather-deviation" hidden><a id="weather-low-diff"></a></dd>
         </div>
       </dl>
+      <div class="weather-neighbors" id="weather-neighbors" hidden>
+        <section class="weather-day" id="weather-yesterday" aria-labelledby="weather-yesterday-title" hidden>
+          <div class="weather-day-heading">
+            <h3 id="weather-yesterday-title">昨日天气</h3>
+            <span id="weather-yesterday-condition"></span>
+          </div>
+          <dl>
+            <div><dt>最高</dt><dd id="weather-yesterday-high"></dd><dd class="weather-deviation" hidden><a id="weather-yesterday-high-diff"></a></dd></div>
+            <div><dt>最低</dt><dd id="weather-yesterday-low"></dd><dd class="weather-deviation" hidden><a id="weather-yesterday-low-diff"></a></dd></div>
+          </dl>
+        </section>
+        <section class="weather-day" id="weather-tomorrow" aria-labelledby="weather-tomorrow-title" hidden>
+          <div class="weather-day-heading">
+            <h3 id="weather-tomorrow-title">明日天气</h3>
+            <span id="weather-tomorrow-condition"></span>
+          </div>
+          <dl>
+            <div><dt>最高</dt><dd id="weather-tomorrow-high"></dd><dd class="weather-deviation" hidden><a id="weather-tomorrow-high-diff"></a></dd></div>
+            <div><dt>最低</dt><dd id="weather-tomorrow-low"></dd><dd class="weather-deviation" hidden><a id="weather-tomorrow-low-diff"></a></dd></div>
+          </dl>
+        </section>
+      </div>
+      <figure class="weather-range-chart" id="weather-chart" hidden>
+        <figcaption>
+          <span>三日气温对比</span>
+          <span class="weather-range-legend" aria-hidden="true"><i></i> 当天 <i></i> 常年同月</span>
+        </figcaption>
+        <div id="weather-chart-rows" aria-hidden="true"></div>
+        <p class="sr-only" id="weather-chart-summary"></p>
+      </figure>
       <div class="weather-feedback" id="weather-feedback">
         <p id="weather-status" role="status">正在获取天气…</p>
         <button type="button" id="weather-retry" hidden>重试天气</button>
