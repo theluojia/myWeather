@@ -137,7 +137,10 @@
     <section class="panel weather" id="weather" role="tabpanel" aria-labelledby="weather-tab" tabindex="0" hidden>
       <div class="weather-heading">
         <div class="weather-title-row"><h2 id="weather-title">今日天气</h2><span id="weather-condition" hidden></span></div>
-        <a class="weather-source" href="https://open-meteo.com/">Open-Meteo</a>
+        <div class="weather-meta">
+          <span id="weather-comparison-label" hidden>与常年相比</span>
+          <a class="weather-source" href="https://open-meteo.com/">Open-Meteo</a>
+        </div>
       </div>
       <dl class="weather-reading" id="weather-reading" hidden>
         <div>

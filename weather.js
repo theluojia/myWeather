@@ -85,7 +85,9 @@ const Weather = (() => {
       ? "与常年持平"
       : "较常年" + (difference > 0 ? "高 " : "低 ") + numberFormat.format(Math.abs(difference)) + " °C";
     const baseline = climate.period + " 年同月平均" + metric + "温 " + temperature(normal);
-    element.textContent = label;
+    const sign = difference > 0 ? "+" : difference < 0 ? "−" : "";
+    element.textContent = sign + numberFormat.format(Math.abs(difference)) + " °C";
+    element.dataset.direction = difference > 0 ? "warmer" : difference < 0 ? "cooler" : "";
     element.href = CLIMATE_SOURCES[climate.source];
     element.title = baseline;
     element.setAttribute("aria-label", day + metric + "温" + label + "，" + baseline + "，查看数据来源");
@@ -159,7 +161,9 @@ const Weather = (() => {
     const days = forecast.days.map((day) => ({ ...day, normal: monthlyNormal(climate, day.month) }));
     const [yesterday, , tomorrow] = days;
     node("current").textContent = Number.isFinite(forecast.current) ? temperature(forecast.current) : "—";
-    for (const day of days.slice(0, CARD_DAYS.length)) renderDay(day, climate);
+    const cardDays = days.slice(0, CARD_DAYS.length);
+    for (const day of cardDays) renderDay(day, climate);
+    node("comparison-label").hidden = !cardDays.some(({ range, normal }) => range && normal);
     node("reading").hidden = false;
     node("neighbors").hidden = !yesterday.range && !tomorrow.range;
     renderChart(days);
@@ -182,6 +186,7 @@ const Weather = (() => {
       node("condition").hidden = true;
       node("reading").hidden = true;
       node("neighbors").hidden = true;
+      node("comparison-label").hidden = true;
       node("chart").hidden = true;
     }
     if (!force && lastFailure?.key === query.key && now - lastFailure.time < FAILURE_RETRY) {
