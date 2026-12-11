@@ -44,8 +44,10 @@ const context = canvas.getContext("2d");
 const dialog = get("city-dialog");
 const select = get("city-list");
 const locationDialog = get("location-dialog");
+const viewTabs = [get("solar-tab"), get("weather-tab")];
 let place = Locations.initial();
 let today = Solar.localDay(Date.now(), place.zone);
+let weatherView = false;
 let monthOffset = 0;
 let mode = "clock";
 let dates = [];
@@ -69,14 +71,40 @@ function offsetLabel(now, zone) {
 }
 
 function renderPlace() {
-  const title = place.name + "日出日落";
-  document.title = title + " · 日照日历";
-  get("page-title").textContent = title;
+  renderViewTitle();
   get("hero-region").textContent = place.region;
   get("hero").classList.toggle("wuhan", (place.id ?? place.cityId) === "1791247");
   get("zone-name").textContent = place.zone === "Asia/Shanghai" ? "北京时间" : "当地时间";
   get("zone-offset").textContent = offsetLabel(Date.now(), place.zone);
   setChartLabel();
+}
+
+function renderViewTitle() {
+  const title = place.name + (weatherView ? "天气" : "日出日落");
+  document.title = title + " · 日照日历";
+  get("page-title").textContent = title;
+}
+
+function renderView() {
+  weatherView = window.location.hash === "#weather";
+  for (const [index, tab] of viewTabs.entries()) {
+    const active = index === Number(weatherView);
+    tab.setAttribute("aria-selected", String(active));
+    tab.tabIndex = active ? 0 : -1;
+    get(tab.getAttribute("aria-controls")).hidden = !active;
+  }
+  get("solar-nav").hidden = weatherView;
+  get("solar-footer").hidden = weatherView;
+  renderViewTitle();
+  if (!weatherView) {
+    drawChart();
+    positionTable();
+  }
+}
+
+function activateView(tab) {
+  if (window.location.hash !== tab.hash) window.history.pushState(null, "", tab.hash);
+  renderView();
 }
 
 function relativeTime(current, past, earlier, later, missing) {
@@ -142,8 +170,8 @@ function renderTable() {
 }
 
 function positionTable() {
-  if (!get("daily").open) return;
   const row = get("daily-rows").children[selected];
+  if (weatherView || !get("daily").open || !row) return;
   const region = row.closest(".table-scroll");
   const header = region.querySelector("thead");
   region.scrollTop += row.getBoundingClientRect().top - region.getBoundingClientRect().top - header.offsetHeight;
@@ -498,6 +526,23 @@ get("forward").addEventListener("click", () => { monthOffset += 1; renderRange()
 get("reset").addEventListener("click", () => { monthOffset = 0; renderRange(); });
 get("duration-mode").addEventListener("click", () => changeMode("length"));
 get("clock-mode").addEventListener("click", () => changeMode("clock"));
+for (const tab of viewTabs) {
+  tab.addEventListener("click", (event) => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    activateView(tab);
+  });
+  tab.addEventListener("keydown", (event) => {
+    const target = { ArrowLeft: viewTabs[1 - viewTabs.indexOf(tab)], ArrowRight: viewTabs[1 - viewTabs.indexOf(tab)],
+      Home: viewTabs[0], End: viewTabs[1], " ": tab }[event.key];
+    if (!target) return;
+    event.preventDefault();
+    activateView(target);
+    target.focus();
+  });
+}
+window.addEventListener("hashchange", renderView);
+
 get("daily-link").addEventListener("click", () => { get("daily").open = true; });
 get("daily").addEventListener("toggle", positionTable);
 
@@ -540,6 +585,7 @@ function refreshToday() {
   refreshTimer = window.setTimeout(refreshToday, Math.min(nextMidnight - now + 50, 60 * MINUTE));
 }
 
+renderView();
 renderPlace();
 renderToday();
 renderRange();

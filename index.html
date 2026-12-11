@@ -22,7 +22,7 @@
   <header class="site-header">
     <div class="site-bar wrap">
       <a class="brand" href="#today"><span class="brand-mark" aria-hidden="true">☀</span> 日照日历</a>
-      <nav aria-label="页面导航">
+      <nav id="solar-nav" aria-label="日出日落页面导航">
         <a href="#today">今日</a>
         <a href="#trends">趋势</a>
         <a href="#daily" id="daily-link">明细</a>
@@ -51,7 +51,14 @@
         <p id="location-status" role="status"></p>
         <button type="button" id="location-help" aria-haspopup="dialog" hidden>查看定位设置</button>
       </div>
+    </section>
 
+    <div class="view-tabs" id="view-tabs" role="tablist" aria-label="页面">
+      <a href="#today" id="solar-tab" role="tab" aria-selected="true" aria-controls="solar-panel">日出日落</a>
+      <a href="#weather" id="weather-tab" role="tab" aria-selected="false" aria-controls="weather" tabindex="-1">天气</a>
+    </div>
+
+    <div id="solar-panel" role="tabpanel" aria-labelledby="solar-tab" tabindex="0">
       <dl class="metrics">
         <div class="metric rise">
           <dt><span class="metric-icon" aria-hidden="true"><i></i><b>↑</b></span> 今日日出</dt>
@@ -69,9 +76,65 @@
           <dd id="length-change" class="metric-change"></dd>
         </div>
       </dl>
-    </section>
 
-    <section class="panel weather" id="weather" aria-labelledby="weather-title">
+      <section class="panel trends" id="trends" aria-labelledby="trends-title">
+        <div class="section-header">
+          <div>
+            <h2 id="trends-title">日照趋势</h2>
+            <p class="range" id="range" aria-live="polite"></p>
+          </div>
+          <div class="range-controls" aria-label="浏览日期范围">
+            <button type="button" id="back">前移一月</button>
+            <button type="button" id="reset">回到今天</button>
+            <button type="button" id="forward">后移一月</button>
+          </div>
+        </div>
+
+        <div class="chart-toolbar">
+          <div class="switch" role="group" aria-label="趋势图类型">
+            <button type="button" id="duration-mode" aria-pressed="false">白天时长</button>
+            <button type="button" id="clock-mode" aria-pressed="true">日出与日落</button>
+          </div>
+          <span class="chart-hint" id="chart-hint">悬停、轻触，或用方向键选日期</span>
+        </div>
+        <div id="clock-legend" class="chart-legend">
+          <span><i class="rise-key"></i> 日出</span>
+          <span><i class="set-key"></i> 日落</span>
+          <span><i class="day-key"></i> 白天</span>
+        </div>
+        <div class="chart-wrap">
+          <canvas id="chart" class="clock" tabindex="0" role="img" aria-label="日出与日落时刻趋势图"
+            aria-describedby="chart-hint selection">
+            可以在每日明细中读取图表数据。
+          </canvas>
+        </div>
+        <dl class="selection" id="selection">
+          <div class="selected-date">
+            <dt class="sr-only">所选日期</dt>
+            <dd><time id="selected-date"></time> <span id="selected-today" hidden>今天</span></dd>
+          </div>
+          <div><dt>日出</dt><dd id="selected-rise">—</dd></div>
+          <div><dt>日落</dt><dd id="selected-set">—</dd></div>
+          <div><dt>白天时长</dt><dd id="selected-length">—</dd></div>
+        </dl>
+        <p class="sr-only" id="chart-status" role="status"></p>
+      </section>
+
+      <details class="panel daily" id="daily">
+        <summary>
+          <span>每日明细</span>
+          <span id="day-count"></span>
+        </summary>
+        <div class="table-scroll" tabindex="0" role="region" aria-label="当前范围的每日明细">
+          <table aria-labelledby="range">
+            <thead><tr><th scope="col">日期</th><th scope="col">日出</th><th scope="col">日落</th><th scope="col">白天时长</th></tr></thead>
+            <tbody id="daily-rows"></tbody>
+          </table>
+        </div>
+      </details>
+    </div>
+
+    <section class="panel weather" id="weather" role="tabpanel" aria-labelledby="weather-tab" tabindex="0" hidden>
       <div class="weather-heading">
         <div class="weather-title-row"><h2 id="weather-title">今日天气</h2><span id="weather-condition" hidden></span></div>
         <a class="weather-source" href="https://open-meteo.com/">Open-Meteo</a>
@@ -116,8 +179,8 @@
       </div>
       <figure class="weather-range-chart" id="weather-chart" hidden>
         <figcaption>
-          <span>三日气温对比</span>
-          <span class="weather-range-legend" aria-hidden="true"><i></i> 当天 <i></i> 常年同月</span>
+          <span>气温对比</span>
+          <span class="weather-range-legend" aria-hidden="true"><i></i> 气温 <i></i> 常年同月</span>
         </figcaption>
         <div id="weather-chart-rows" aria-hidden="true"></div>
         <p class="sr-only" id="weather-chart-summary"></p>
@@ -127,62 +190,6 @@
         <button type="button" id="weather-retry" hidden>重试天气</button>
       </div>
     </section>
-
-    <section class="panel trends" id="trends" aria-labelledby="trends-title">
-      <div class="section-header">
-        <div>
-          <h2 id="trends-title">日照趋势</h2>
-          <p class="range" id="range" aria-live="polite"></p>
-        </div>
-        <div class="range-controls" aria-label="浏览日期范围">
-          <button type="button" id="back">前移一月</button>
-          <button type="button" id="reset">回到今天</button>
-          <button type="button" id="forward">后移一月</button>
-        </div>
-      </div>
-
-      <div class="chart-toolbar">
-        <div class="switch" role="group" aria-label="趋势图类型">
-          <button type="button" id="duration-mode" aria-pressed="false">白天时长</button>
-          <button type="button" id="clock-mode" aria-pressed="true">日出与日落</button>
-        </div>
-        <span class="chart-hint" id="chart-hint">悬停、轻触，或用方向键选日期</span>
-      </div>
-      <div id="clock-legend" class="chart-legend">
-        <span><i class="rise-key"></i> 日出</span>
-        <span><i class="set-key"></i> 日落</span>
-        <span><i class="day-key"></i> 白天</span>
-      </div>
-      <div class="chart-wrap">
-        <canvas id="chart" class="clock" tabindex="0" role="img" aria-label="日出与日落时刻趋势图"
-          aria-describedby="chart-hint selection">
-          可以在每日明细中读取图表数据。
-        </canvas>
-      </div>
-      <dl class="selection" id="selection">
-        <div class="selected-date">
-          <dt class="sr-only">所选日期</dt>
-          <dd><time id="selected-date"></time> <span id="selected-today" hidden>今天</span></dd>
-        </div>
-        <div><dt>日出</dt><dd id="selected-rise">—</dd></div>
-        <div><dt>日落</dt><dd id="selected-set">—</dd></div>
-        <div><dt>白天时长</dt><dd id="selected-length">—</dd></div>
-      </dl>
-      <p class="sr-only" id="chart-status" role="status"></p>
-    </section>
-
-    <details class="panel daily" id="daily">
-      <summary>
-        <span>每日明细</span>
-        <span id="day-count"></span>
-      </summary>
-      <div class="table-scroll" tabindex="0" role="region" aria-label="当前范围的每日明细">
-        <table aria-labelledby="range">
-          <thead><tr><th scope="col">日期</th><th scope="col">日出</th><th scope="col">日落</th><th scope="col">白天时长</th></tr></thead>
-          <tbody id="daily-rows"></tbody>
-        </table>
-      </div>
-    </details>
   </main>
 
   <dialog id="city-dialog" aria-labelledby="city-title">
@@ -234,7 +241,7 @@
     </ul>
   </dialog>
 
-  <footer class="wrap site-footer">
+  <footer class="wrap site-footer" id="solar-footer">
     <p>日出、日落和白天时长为天文估算值。 <a href="https://gml.noaa.gov/grad/solcalc/calcdetails.html">计算方法</a></p>
   </footer>
 </body>

@@ -12,10 +12,11 @@ const Weather = (() => {
     80: "小阵雨", 81: "中阵雨", 82: "强阵雨", 85: "小阵雪", 86: "强阵雪",
     95: "雷阵雨", 96: "雷雨伴冰雹", 99: "强雷雨伴冰雹",
   };
-  const DAY_SLOTS = [
-    { key: "yesterday", label: "昨日", offset: -1 },
-    { key: "today", label: "今日", offset: 0 },
-    { key: "tomorrow", label: "明日", offset: 1 },
+  const DAYS_AHEAD = 7;
+  const CARD_DAYS = [
+    { key: "yesterday", label: "昨日" },
+    { key: "today", label: "今日" },
+    { key: "tomorrow", label: "明日" },
   ];
   const numberFormat = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 1 });
   const temperature = (value) => numberFormat.format(value) + " °C";
@@ -37,7 +38,7 @@ const Weather = (() => {
       current: "temperature_2m",
       daily: "weather_code,temperature_2m_max,temperature_2m_min",
       past_days: "1",
-      forecast_days: "2",
+      forecast_days: String(DAYS_AHEAD + 1),
     });
     const dayKey = date.toISOString().slice(0, 10);
     return { key: params.toString() + "&day=" + dayKey, day,
@@ -52,14 +53,17 @@ const Weather = (() => {
 
   function readForecast(data, day) {
     const daily = data.daily;
-    const days = DAY_SLOTS.map((slot) => {
-      const date = new Date(day + slot.offset * Solar.DAY);
-      const key = date.toISOString().slice(0, 10);
-      const index = daily?.time?.indexOf(key) ?? -1;
+    const days = Array.from({ length: DAYS_AHEAD + 2 }, (_, slot) => {
+      const date = new Date(day + (slot - 1) * Solar.DAY);
+      const dayKey = date.toISOString().slice(0, 10);
+      const index = daily?.time?.indexOf(dayKey) ?? -1;
+      const month = date.getUTCMonth();
+      const key = CARD_DAYS[slot]?.key;
+      const label = CARD_DAYS[slot]?.label ?? (month + 1) + "/" + date.getUTCDate();
       const high = daily?.temperature_2m_max?.[index];
       const low = daily?.temperature_2m_min?.[index];
       const range = Number.isFinite(high) && Number.isFinite(low) && high >= low ? { high, low } : null;
-      return { ...slot, month: date.getUTCMonth(), range, condition: LABELS[daily?.weather_code?.[index]] ?? "" };
+      return { key, label, month, range, condition: LABELS[daily?.weather_code?.[index]] ?? "" };
     });
     if (!days.some(({ range }) => range)) throw new Error("Weather data unavailable");
     return { current: data.current?.temperature_2m, days };
@@ -131,10 +135,12 @@ const Weather = (() => {
         band.style.setProperty("--length", (position(values.high) - position(values.low)) + "%");
         track.append(band);
       }
+      const summary = label + "气温 " + temperature(range.low) + " 至 " + temperature(range.high)
+        + "，常年同月 " + temperature(normal.low) + " 至 " + temperature(normal.high);
+      track.title = summary;
       row.append(chartElement("", label), track);
       rows.push(row);
-      summaries.push(label + "气温 " + temperature(range.low) + " 至 " + temperature(range.high)
-        + "，常年同月 " + temperature(normal.low) + " 至 " + temperature(normal.high));
+      summaries.push(summary);
     }
 
     const ticks = chartElement("weather-range-ticks");
@@ -153,7 +159,7 @@ const Weather = (() => {
     const days = forecast.days.map((day) => ({ ...day, normal: monthlyNormal(climate, day.month) }));
     const [yesterday, , tomorrow] = days;
     node("current").textContent = Number.isFinite(forecast.current) ? temperature(forecast.current) : "—";
-    for (const day of days) renderDay(day, climate);
+    for (const day of days.slice(0, CARD_DAYS.length)) renderDay(day, climate);
     node("reading").hidden = false;
     node("neighbors").hidden = !yesterday.range && !tomorrow.range;
     renderChart(days);
