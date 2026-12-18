@@ -12,8 +12,7 @@ const Weather = (() => {
     80: "小阵雨", 81: "中阵雨", 82: "强阵雨", 85: "小阵雪", 86: "强阵雪",
     95: "雷阵雨", 96: "雷雨伴冰雹", 99: "强雷雨伴冰雹",
   };
-  const DAYS_BEHIND = 10;
-  const DAYS_AHEAD = 15;
+  const DAYS_AHEAD = 7;
   const CARD_DAYS = [
     { key: "yesterday", label: "昨日" },
     { key: "today", label: "今日" },
@@ -38,7 +37,7 @@ const Weather = (() => {
       timezone: place.zone,
       current: "temperature_2m",
       daily: "weather_code,temperature_2m_max,temperature_2m_min",
-      past_days: String(DAYS_BEHIND),
+      past_days: "1",
       forecast_days: String(DAYS_AHEAD + 1),
     });
     const dayKey = date.toISOString().slice(0, 10);
@@ -54,15 +53,13 @@ const Weather = (() => {
 
   function readForecast(data, day) {
     const daily = data.daily;
-    const days = Array.from({ length: DAYS_BEHIND + 1 + DAYS_AHEAD }, (_, slot) => {
-      const offset = slot - DAYS_BEHIND;
-      const date = new Date(day + offset * Solar.DAY);
+    const days = Array.from({ length: DAYS_AHEAD + 2 }, (_, slot) => {
+      const date = new Date(day + (slot - 1) * Solar.DAY);
       const dayKey = date.toISOString().slice(0, 10);
       const index = daily?.time?.indexOf(dayKey) ?? -1;
       const month = date.getUTCMonth();
-      const card = CARD_DAYS[offset + 1];
-      const key = card?.key;
-      const label = card?.label ?? (month + 1) + "/" + date.getUTCDate();
+      const key = CARD_DAYS[slot]?.key;
+      const label = CARD_DAYS[slot]?.label ?? (month + 1) + "/" + date.getUTCDate();
       const high = daily?.temperature_2m_max?.[index];
       const low = daily?.temperature_2m_min?.[index];
       const range = Number.isFinite(high) && Number.isFinite(low) && high >= low ? { high, low } : null;
@@ -117,17 +114,12 @@ const Weather = (() => {
   }
 
   function renderChart(days) {
-    const available = days.filter(({ range }) => range);
-    node("chart").hidden = !available.length;
-    if (!available.length) return;
+    const comparable = days.filter(({ range, normal }) => range && normal);
+    node("chart").hidden = !comparable.length;
+    if (!comparable.length) return;
 
-    const hasNormal = available.some(({ normal }) => normal);
-    node("chart-title").textContent = hasNormal ? "气温对比" : "气温趋势";
-    node("normal-legend").hidden = !hasNormal;
-
-    const ranges = available.flatMap(({ range, normal }) => normal ? [range, normal] : [range]);
-    const low = Math.min(...ranges.map(({ low }) => low));
-    const high = Math.max(...ranges.map(({ high }) => high));
+    const low = Math.min(...comparable.flatMap(({ range, normal }) => [range.low, normal.low]));
+    const high = Math.max(...comparable.flatMap(({ range, normal }) => [range.high, normal.high]));
     const roughStep = (high - low + 2) / 4;
     const step = [1, 2, 5, 10, 20, 50].find((interval) => interval >= roughStep) ?? Math.ceil(roughStep);
     const left = Math.floor((low - 1) / step) * step;
@@ -136,18 +128,17 @@ const Weather = (() => {
     const rows = [];
     const summaries = [];
 
-    for (const { key, label, range, normal } of available) {
+    for (const { key, label, range, normal } of comparable) {
       const row = chartElement("weather-range-row" + (key === "today" ? " is-today" : ""));
-      const track = chartElement("weather-range-track" + (normal ? "" : " single-range"));
+      const track = chartElement("weather-range-track");
       for (const [name, values] of [["actual", range], ["normal", normal]]) {
-        if (!values) continue;
         const band = chartElement("weather-band " + name);
         band.style.setProperty("--start", position(values.low) + "%");
         band.style.setProperty("--length", (position(values.high) - position(values.low)) + "%");
         track.append(band);
       }
-      let summary = label + "气温 " + temperature(range.low) + " 至 " + temperature(range.high);
-      if (normal) summary += "，常年同月 " + temperature(normal.low) + " 至 " + temperature(normal.high);
+      const summary = label + "气温 " + temperature(range.low) + " 至 " + temperature(range.high)
+        + "，常年同月 " + temperature(normal.low) + " 至 " + temperature(normal.high);
       track.title = summary;
       row.append(chartElement("", label), track);
       rows.push(row);
@@ -162,15 +153,15 @@ const Weather = (() => {
     }
     const axis = chartElement("weather-range-axis");
     axis.append(chartElement("", ""), ticks);
-    node("chart-rows").replaceChildren(axis.cloneNode(true), ...rows, axis);
+    node("chart-rows").replaceChildren(...rows, axis);
     node("chart-summary").textContent = summaries.join("。");
   }
 
   function renderForecast(forecast, climate) {
     const days = forecast.days.map((day) => ({ ...day, normal: monthlyNormal(climate, day.month) }));
-    const cardDays = days.slice(DAYS_BEHIND - 1, DAYS_BEHIND + 2);
-    const [yesterday, , tomorrow] = cardDays;
+    const [yesterday, , tomorrow] = days;
     node("current").textContent = Number.isFinite(forecast.current) ? temperature(forecast.current) : "—";
+    const cardDays = days.slice(0, CARD_DAYS.length);
     for (const day of cardDays) renderDay(day, climate);
     node("comparison-label").hidden = !cardDays.some(({ range, normal }) => range && normal);
     node("reading").hidden = false;
