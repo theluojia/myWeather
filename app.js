@@ -1,6 +1,8 @@
 "use strict";
 
 const { DAY, MINUTE } = Solar;
+const SOLAR_DAYS_BEHIND = 10;
+const SOLAR_DAYS_AHEAD = 120;
 const fullDateFormat = new Intl.DateTimeFormat("zh-CN", {
   timeZone: "UTC", year: "numeric", month: "long", day: "numeric",
 });
@@ -178,9 +180,9 @@ function positionTable() {
 }
 
 function renderRange() {
-  const start = shiftMonths(today, monthOffset - 1);
-  const end = shiftMonths(today, monthOffset + 3);
   const anchor = shiftMonths(today, monthOffset);
+  const start = anchor - SOLAR_DAYS_BEHIND * DAY;
+  const end = anchor + SOLAR_DAYS_AHEAD * DAY;
   dates = [];
   for (let day = start; day <= end; day += DAY) dates.push(Solar.dayEvents(day, place));
   todayIndex = today >= start && today <= end ? (today - start) / DAY : -1;
